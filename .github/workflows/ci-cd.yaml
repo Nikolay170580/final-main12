@@ -3,13 +3,14 @@ name: CI/CD Pipeline
 on:
   push:
     branches: ["main"]
-    tags: ["v*"]  
+    tags: ["v*"]
   pull_request:
     branches: ["main"]
 
 env:
   REGISTRY: docker.io
-  IMAGE_NAME: nikolay170580/final-main12  
+  IMAGE_NAME: nikolay170580/final-main12
+  GO_VERSION: "1.22"
 
 jobs:
   test:
@@ -21,21 +22,49 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v5
         with:
-          go-version: '1.22'  
+          go-version: ${{ env.GO_VERSION }}
           cache: true
 
       - name: Install dependencies
         run: go mod download
+
+      - name: Tidy modules with fixed Go version
+        run: go mod tidy -go=${{ env.GO_VERSION }}
+
+      - name: Verify go.mod version
+        run: |
+          VERSION=$(grep "^go " go.mod | cut -d' ' -f2)
+          if [ "$VERSION" != "${{ env.GO_VERSION }}" ]; then
+            echo "❌ Error: go.mod has go $VERSION, expected ${{ env.GO_VERSION }}"
+            exit 1
+          fi
+          echo "✅ go.mod has correct version: $VERSION"
+
+      
+      - name: Clean Go cache before lint
+        run: |
+          echo "🧹 Cleaning Go module cache..."
+          go clean -modcache
+          rm -rf ~/.cache/go-build
+          echo "✅ Cache cleaned"
 
       - name: Run linter
         uses: golangci/golangci-lint-action@v6
         with:
           version: latest
           args: --timeout=5m
+          skip-cache: true  
 
       - name: Run tests
         run: go test -v -race -coverprofile=coverage.out ./...
 
+      - name: Upload coverage to Codecov (optional)
+        uses: codecov/codecov-action@v4
+        with:
+          file: ./coverage.out
+          fail_ci_if_error: false
+
+  
   deploy:
     runs-on: ubuntu-latest
     needs: test
@@ -79,3 +108,4 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+          platforms: linux/amd64
