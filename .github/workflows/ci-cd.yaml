@@ -9,7 +9,7 @@ on:
 
 env:
   REGISTRY: docker.io
-  IMAGE_NAME: nikolay170580/final-main12
+  IMAGE_NAME: nikola170580/final-main12
   GO_VERSION: "1.24"
 
 jobs:
